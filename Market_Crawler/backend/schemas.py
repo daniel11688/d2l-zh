@@ -79,3 +79,19 @@ class ReportSummary(BaseModel):
     nasdaq_pct: Optional[float] = None
     fin_news_count: int = 0
     tech_news_count: int = 0
+
+
+class SchedulerLastRun(BaseModel):
+    triggered_at: Optional[str] = None
+    trigger_type: Optional[str] = None
+    status: Optional[str] = None
+    report_date: Optional[str] = None
+    error_msg: Optional[str] = None
+
+
+class SchedulerStatus(BaseModel):
+    running: bool
+    schedule_utc: str
+    schedule_tw: str
+    next_run: Optional[str] = None
+    last_run: Optional[SchedulerLastRun] = None

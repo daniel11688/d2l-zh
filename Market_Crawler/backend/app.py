@@ -1,29 +1,49 @@
-"""FastAPI 伺服器：取代架構文件中「Claude 手動三步驟」的後端 API。
+"""FastAPI 伺服器。
 
 端點：
-  GET  /api/health            健康檢查
-  POST /api/refresh           觸發抓取 + 歸檔（等同說「更新」）
-  GET  /api/report/latest     取得最新一日完整報告（前端看板用）
-  GET  /api/report/{date}     取得指定日期報告
-  GET  /api/reports           歷史列表（含可排序的數值指數欄）
+  GET  /api/health               健康檢查
+  GET  /api/config               目前設定摘要（不含敏感金鑰）
+  POST /api/refresh              觸發抓取 + 歸檔（等同說「更新」）
+  GET  /api/report/latest        最新一日完整報告
+  GET  /api/report/{date}        指定日期報告
+  GET  /api/reports              歷史列表（含數值指數欄）
+  GET  /api/scheduler/status     排程器狀態（含下次執行時間）
+  POST /api/scheduler/trigger    手動立即執行
 """
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from .config import (
+    ANTHROPIC_API_KEY,
+    FRED_API_KEY,
+    LIVE_FETCH,
+    SCHEDULE_HOUR,
+    SCHEDULE_MINUTE,
+)
 from .database import Report, SessionLocal, init_db
 from .schemas import Report as ReportSchema
-from .schemas import ReportSummary
+from .schemas import ReportSummary, SchedulerStatus
 from .services.report_builder import refresh_report
+from .services.scheduler import get_status, manual_trigger, start_scheduler, stop_scheduler
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-app = FastAPI(title="市場科技快報 API", version="2.0")
 
-# 前端為獨立 Vite 服務，開放跨來源讀取。
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    start_scheduler()
+    yield
+    stop_scheduler()
+
+
+app = FastAPI(title="市場科技快報 API", version="2.1", lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -32,19 +52,29 @@ app.add_middleware(
 )
 
 
-@app.on_event("startup")
-def _startup() -> None:
-    init_db()
-
+# ── 基本 ──────────────────────────────────────────────────────────────────────
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "market-crawler"}
+    return {"status": "ok", "service": "market-crawler", "version": "2.1"}
 
+
+@app.get("/api/config")
+def config_summary() -> dict:
+    return {
+        "live_fetch": LIVE_FETCH,
+        "schedule_hour_utc": SCHEDULE_HOUR,
+        "schedule_minute_utc": SCHEDULE_MINUTE,
+        "schedule_tw": f"{(SCHEDULE_HOUR + 8) % 24:02d}:{SCHEDULE_MINUTE:02d}",
+        "fred_api_key_set": bool(FRED_API_KEY),
+        "anthropic_api_key_set": bool(ANTHROPIC_API_KEY),
+    }
+
+
+# ── 報告 ──────────────────────────────────────────────────────────────────────
 
 @app.post("/api/refresh", response_model=ReportSchema)
 def refresh(status: str = "published") -> dict:
-    """抓取最新市場資料、寫入資料庫並回傳。"""
     return refresh_report(status=status)
 
 
@@ -80,3 +110,16 @@ def list_reports(limit: int = 30) -> list[dict]:
             .all()
         )
         return [r.summary_row() for r in rows]
+
+
+# ── 排程器 ────────────────────────────────────────────────────────────────────
+
+@app.get("/api/scheduler/status", response_model=SchedulerStatus)
+def scheduler_status() -> dict:
+    return get_status()
+
+
+@app.post("/api/scheduler/trigger", response_model=ReportSchema)
+async def scheduler_trigger() -> dict:
+    """立即執行排程任務（手動觸發）。"""
+    return await manual_trigger()

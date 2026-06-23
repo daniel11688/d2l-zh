@@ -59,3 +59,8 @@ TECH_RSS = [
 ]
 NEWS_LOOKBACK_HOURS = 48
 NEWS_MIN, NEWS_MAX = 3, 8
+
+# 排程設定：每日自動更新時間（UTC）。
+# 22:30 UTC = 台灣時間隔日 06:30，美股收盤後約 6 小時。
+SCHEDULE_HOUR = int(os.getenv("MC_SCHEDULE_HOUR", "22"))
+SCHEDULE_MINUTE = int(os.getenv("MC_SCHEDULE_MINUTE", "30"))

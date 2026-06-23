@@ -2,11 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
-html,
-body,
-#root {
+html, body, #root {
   background-color: #0a0a0a;
   color: #e5e5e5;
   margin: 0;
   min-height: 100%;
 }
+
+/* Shimmer skeleton */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #1c1c1c 25%,
+    #2a2a2a 50%,
+    #1c1c1c 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+/* Prevent scroll bounce on iOS */
+body { overscroll-behavior: none; }

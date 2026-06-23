@@ -72,8 +72,60 @@ class Report(Base):
         }
 
 
+class SchedulerLog(Base):
+    """排程執行紀錄：重啟後仍可查詢歷史執行狀態。"""
+
+    __tablename__ = "scheduler_logs"
+
+    id = Column(Integer, primary_key=True)
+    triggered_at = Column(DateTime, nullable=False)
+    trigger_type = Column(String(16), default="scheduled")  # scheduled / manual
+    status = Column(String(16), nullable=False)             # success / error
+    report_date = Column(String(10), nullable=True)
+    error_msg = Column(Text, nullable=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "triggered_at": self.triggered_at.isoformat() if self.triggered_at else None,
+            "trigger_type": self.trigger_type,
+            "status": self.status,
+            "report_date": self.report_date,
+            "error_msg": self.error_msg,
+        }
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
+
+
+def log_scheduler_run(
+    triggered_at: datetime,
+    status: str,
+    trigger_type: str = "scheduled",
+    report_date: str | None = None,
+    error_msg: str | None = None,
+) -> None:
+    init_db()
+    with SessionLocal() as session:
+        entry = SchedulerLog(
+            triggered_at=triggered_at,
+            trigger_type=trigger_type,
+            status=status,
+            report_date=report_date,
+            error_msg=error_msg,
+        )
+        session.add(entry)
+        session.commit()
+
+
+def get_last_scheduler_log() -> dict | None:
+    with SessionLocal() as session:
+        entry = (
+            session.query(SchedulerLog)
+            .order_by(SchedulerLog.triggered_at.desc())
+            .first()
+        )
+        return entry.to_dict() if entry else None
 
 
 def _index_pct(snapshot: dict, key: str) -> tuple[float | None, float | None]:
